@@ -17,6 +17,12 @@ describe('Swagger Documentation Endpoints', () => {
     assert.equal(res.body.openapi, '3.0.3');
     assert.ok(res.body.paths['/auth/login']);
     assert.ok(res.body.paths['/admissions']);
+    assert.match(res.body.paths['/admissions'].post.description, /reuses the existing parent/i);
+    assert.equal(
+      res.body.paths['/admissions'].post.responses['201'].content['application/json'].schema.$ref,
+      '#/components/schemas/AdmissionResponse'
+    );
+    assert.ok(res.body.components.schemas.AdmissionResponse.properties.parent);
     assert.ok(res.body.paths['/auth/change-password']);
     assert.ok(res.body.paths['/students']);
     assert.ok(res.body.paths['/teachers']);

@@ -77,6 +77,7 @@ Every school is represented as an **Organization**. All user interactions are sc
       },
       AdmissionRequest: {
         type: 'object',
+        description: 'Provide either parent details or parent_id. When parent details are provided, an existing parent in the school is matched by email and reused; otherwise a new parent account is created.',
         required: ['student'],
         properties: {
           organization_id: {
@@ -102,7 +103,7 @@ Every school is represented as an **Organization**. All user interactions are sc
           },
           parent: {
             type: 'object',
-            description: 'Used when creating a new parent account',
+            description: 'Parent details. An existing parent in this school with the same email is reused and linked to this student; otherwise a new parent account is created.',
             properties: {
               full_name: { type: 'string', example: 'Sunil Patel' },
               email: { type: 'string', format: 'email', example: 'sunil.p@example.com' },
@@ -113,9 +114,30 @@ Every school is represented as an **Organization**. All user interactions are sc
           },
           parent_id: {
             type: 'string',
-            description: 'Used when linking a sibling to an existing registered parent',
+            description: 'Use this instead of parent details to link the student to an existing parent in this school.',
             example: '60d0fe4f5311236168a109cb',
           },
+        },
+      },
+      AdmissionResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          ok: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Student and parent accounts created successfully. Login credentials have been sent by email.' },
+          student: { type: 'object', description: 'Created student record.' },
+          parent: {
+            type: 'object',
+            nullable: true,
+            description: 'Reused or newly created parent record.',
+            properties: {
+              id: { type: 'string', example: '60d0fe4f5311236168a109cb' },
+              full_name: { type: 'string', example: 'Sunil Patel' },
+              email: { type: 'string', format: 'email', example: 'sunil.p@example.com' },
+              phone: { type: 'string', nullable: true, example: '+91 98765 00000' },
+            },
+          },
+          parent_id: { type: 'string', nullable: true, example: '60d0fe4f5311236168a109cb' },
         },
       },
       MarkAttendanceRequest: {
@@ -312,10 +334,10 @@ Complete multi-step admission flow:
 1. Validates student and parent data.
 2. Generates secure temporary credentials for student and parent.
 3. Provisions Student User + Profile + Student record.
-4. Provisions Parent User + Profile + Parent record (or links existing parent).
+      4. Matches parent details by email within the school and reuses the existing parent when found; otherwise creates a parent account. A parent_id can also be supplied directly.
 5. Links Student and Parent via StudentParent relationship.
 6. Links or provisions the Class record.
-7. Automatically dispatches welcome login emails with temporary credentials.
+      7. Sends student credentials by email and sends parent credentials only when a new parent account is created.
 8. Plaintext passwords are NEVER stored or returned in API responses.
         `,
         security: [{ bearerAuth: [] }],
@@ -324,7 +346,10 @@ Complete multi-step admission flow:
           content: { 'application/json': { schema: { $ref: '#/components/schemas/AdmissionRequest' } } },
         },
         responses: {
-          201: { description: 'Admission processed and credentials emailed successfully' },
+          201: {
+            description: 'Admission processed and credentials emailed successfully',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AdmissionResponse' } } },
+          },
           400: { description: 'Validation error' },
           403: { description: 'Forbidden (Admin or Super Admin required)' },
           409: { description: 'Duplicate admission number or email conflict' },

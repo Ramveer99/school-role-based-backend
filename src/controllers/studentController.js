@@ -234,20 +234,38 @@ export async function createStudent(req, res, next) {
       if (parentDoc) {
         parentId = parentDoc._id;
       } else {
-        parentTempPassword = await getDefaultPassword(orgId);
-        const parentUser = await User.create({
-          email: parentEmail,
-          password: parentTempPassword,
-        });
+        let parentUser = await User.findOne({ email: parentEmail });
+        let parentProfile = null;
 
-        const parentProfile = await Profile.create({
-          user_id: parentUser._id,
-          email: parentEmail,
-          full_name: parentFullName,
-          role: 'parent',
-          organization_id: orgId,
-          phone: parentPhone,
-        });
+        if (parentUser) {
+          parentProfile = await Profile.findOne({ user_id: parentUser._id });
+          if (
+            parentProfile &&
+            (parentProfile.role !== 'parent' || parentProfile.organization_id?.toString() !== orgId.toString())
+          ) {
+            return res.status(409).json({
+              success: false,
+              error: 'This email is already associated with an account outside this school.',
+            });
+          }
+        } else {
+          parentTempPassword = await getDefaultPassword(orgId);
+          parentUser = await User.create({
+            email: parentEmail,
+            password: parentTempPassword,
+          });
+        }
+
+        if (!parentProfile) {
+          parentProfile = await Profile.create({
+            user_id: parentUser._id,
+            email: parentEmail,
+            full_name: parentFullName,
+            role: 'parent',
+            organization_id: orgId,
+            phone: parentPhone,
+          });
+        }
 
         const newParent = await Parent.create({
           organization_id: orgId,
@@ -309,7 +327,7 @@ export async function createStudent(req, res, next) {
       schoolName,
     });
 
-    if (isParentCreated && parentEmail && parentFullName) {
+    if (isParentCreated && parentEmail && parentFullName && parentTempPassword) {
       await sendParentCredentials({
         email: parentEmail,
         fullName: parentFullName,
@@ -319,10 +337,13 @@ export async function createStudent(req, res, next) {
       });
     }
 
+    const parent = parentId ? await Parent.findById(parentId) : null;
+
     return res.status(201).json({
       success: true,
       ok: true,
       student: student.toJSON(),
+      parent: parent?.toJSON() || null,
       parent_id: parentId ? parentId.toString() : null,
       message: 'Student and parent accounts created. Login credentials have been sent to their emails.',
     });
