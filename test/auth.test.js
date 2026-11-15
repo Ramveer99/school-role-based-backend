@@ -52,6 +52,72 @@ describe('Authentication & Password Management Tests', () => {
     assert.equal(res.body.user.role, 'teacher');
   });
 
+  test('Student PAN and teacher national ID persist through create, read, and PATCH', async () => {
+    const student = await apiRequest('/students', {
+      method: 'POST',
+      token: seedData.adminA.token,
+      body: {
+        full_name: 'Identifier Student',
+        email: 'identifier.student@schoolalpha.edu',
+        admission_no: 'ADM-ID-001',
+        pan_number: 'ABCDE1234F',
+        parent_id: seedData.parentA1Doc._id.toString(),
+      },
+    });
+    assert.equal(student.status, 201, JSON.stringify(student.body));
+    assert.equal(student.body.student.pan_number, 'ABCDE1234F');
+
+    const updatedStudent = await apiRequest(`/students/${student.body.student.id}`, {
+      method: 'PATCH',
+      token: seedData.adminA.token,
+      body: { pan_number: 'PQRSX6789L' },
+    });
+    assert.equal(updatedStudent.status, 200, JSON.stringify(updatedStudent.body));
+
+    const adminStudentRead = await apiRequest(`/students/${student.body.student.id}`, {
+      token: seedData.adminA.token,
+    });
+    assert.equal(adminStudentRead.body.pan_number, 'PQRSX6789L');
+
+    const parentStudentRead = await apiRequest(`/students/${student.body.student.id}`, {
+      token: seedData.parentA1.token,
+    });
+    assert.equal(parentStudentRead.status, 200);
+    assert.equal(parentStudentRead.body.pan_number, undefined);
+
+    const teacher = await apiRequest('/teachers', {
+      method: 'POST',
+      token: seedData.adminA.token,
+      body: {
+        full_name: 'Identifier Teacher',
+        email: 'identifier.teacher@schoolalpha.edu',
+        employee_id: 'EMP-ID-001',
+        national_id: '000123456789',
+        password: 'TeacherIdentifier@123',
+      },
+    });
+    assert.equal(teacher.status, 201, JSON.stringify(teacher.body));
+    assert.equal(teacher.body.national_id, '000123456789');
+
+    const updatedTeacher = await apiRequest(`/teachers/${teacher.body.id}`, {
+      method: 'PATCH',
+      token: seedData.adminA.token,
+      body: { national_id: '000987654321' },
+    });
+    assert.equal(updatedTeacher.status, 200, JSON.stringify(updatedTeacher.body));
+
+    const adminTeacherRead = await apiRequest(`/teachers/${teacher.body.id}`, {
+      token: seedData.adminA.token,
+    });
+    assert.equal(adminTeacherRead.body.national_id, '000987654321');
+
+    const teacherRead = await apiRequest('/teachers', {
+      token: seedData.teacherA.token,
+    });
+    const restrictedTeacher = teacherRead.body.find((row) => row.id === teacher.body.id);
+    assert.equal(restrictedTeacher.national_id, undefined);
+  });
+
   test('PUT /teachers/:id - Updating teacher email keeps login credentials valid', async () => {
     const created = await apiRequest('/teachers', {
       method: 'POST',

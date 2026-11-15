@@ -50,7 +50,9 @@ async function syncTeacherAuthAccount(teacherDoc, updates = {}) {
 
 export async function getTeachers(req, res, next) {
   try {
-    const rows = await Teacher.find(orgFilter(req.profile))
+    const query = Teacher.find(orgFilter(req.profile));
+    if (profileHasRole(req.profile, ['admin', 'super_admin'])) query.select('+national_id');
+    const rows = await query
       .populate('organization_id', 'name')
       .sort({ created_at: -1 });
 
@@ -75,7 +77,9 @@ export async function getTeacherById(req, res, next) {
       return res.status(400).json({ success: false, error: 'Invalid teacher ID' });
     }
 
-    const teacher = await Teacher.findById(id).populate('organization_id', 'name code');
+    const query = Teacher.findById(id).populate('organization_id', 'name code');
+    if (profileHasRole(req.profile, ['admin', 'super_admin'])) query.select('+national_id');
+    const teacher = await query;
     if (!teacher) return res.status(404).json({ success: false, error: 'Teacher not found' });
 
     const profile = req.profile;
@@ -142,6 +146,7 @@ export async function createTeacher(req, res, next) {
       full_name: b.full_name,
       email: b.email.toLowerCase().trim(),
       phone: b.phone || null,
+      national_id: b.national_id == null ? null : String(b.national_id).trim() || null,
       employee_id: b.employee_id,
       department: b.department || null,
       subjects: b.subjects || null,
@@ -174,6 +179,9 @@ export async function updateTeacher(req, res, next) {
     if (cleanRest.email) cleanRest.email = String(cleanRest.email).toLowerCase().trim();
     if (cleanRest.full_name) cleanRest.full_name = String(cleanRest.full_name).trim();
     if (cleanRest.phone !== undefined) cleanRest.phone = cleanRest.phone || null;
+    if (cleanRest.national_id !== undefined) {
+      cleanRest.national_id = cleanRest.national_id == null ? null : String(cleanRest.national_id).trim() || null;
+    }
 
     const teacher = await Teacher.findOne(filter);
     if (!teacher) return res.status(404).json({ success: false, error: 'Teacher not found' });

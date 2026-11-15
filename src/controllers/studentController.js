@@ -80,7 +80,9 @@ export async function getStudents(req, res, next) {
       }
     }
 
-    const rows = await Student.find(filter)
+    const query = Student.find(filter);
+    if (profileHasRole(profile, ['admin', 'super_admin'])) query.select('+pan_number');
+    const rows = await query
       .populate('teacher_id', 'full_name')
       .sort({ created_at: -1 });
 
@@ -119,7 +121,9 @@ export async function getStudentById(req, res, next) {
       return res.status(400).json({ success: false, error: 'Invalid student ID' });
     }
 
-    const student = await Student.findById(id).populate('teacher_id', 'full_name');
+    const query = Student.findById(id).populate('teacher_id', 'full_name');
+    if (profileHasRole(req.profile, ['admin', 'super_admin'])) query.select('+pan_number');
+    const student = await query;
     if (!student) {
       return res.status(404).json({ success: false, error: 'Student not found' });
     }
@@ -309,6 +313,7 @@ export async function createStudent(req, res, next) {
       dob: b.dob ? new Date(b.dob) : null,
       phone: b.phone || null,
       address: b.address || null,
+      pan_number: b.pan_number == null ? null : String(b.pan_number).trim() || null,
       teacher_id: b.teacher_id || null,
       status: b.status || 'Active',
     });
@@ -373,6 +378,9 @@ export async function updateStudent(req, res, next) {
     }
     if (updateData.phone !== undefined) {
       updateData.phone = updateData.phone || null;
+    }
+    if (updateData.pan_number !== undefined) {
+      updateData.pan_number = updateData.pan_number == null ? null : String(updateData.pan_number).trim() || null;
     }
 
     const student = await Student.findOne(filter);
