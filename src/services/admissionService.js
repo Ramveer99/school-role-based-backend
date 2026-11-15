@@ -188,6 +188,7 @@ export async function processStudentAdmission({
       dob: studentData.dob ? new Date(studentData.dob) : null,
       phone: studentData.phone?.trim() || null,
       address: studentData.address?.trim() || null,
+      pan_number: studentData.pan_number == null ? null : String(studentData.pan_number).trim() || null,
       teacher_id: studentData.teacher_id || null,
       status: studentData.status || 'Active',
     });

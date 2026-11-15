@@ -98,6 +98,7 @@ Every school is represented as an **Organization**. All user interactions are sc
               dob: { type: 'string', format: 'date', example: '2010-06-15' },
               phone: { type: 'string', example: '+91 98765 43210' },
               address: { type: 'string', example: '12 Sector 4, New Delhi' },
+              pan_number: { type: 'string', example: 'ABCDE1234F', description: 'Sensitive; returned only to Admin and Super Admin.' },
               teacher_id: { type: 'string', example: '60d0fe4f5311236168a109ca' },
             },
           },
@@ -389,6 +390,14 @@ Complete multi-step admission flow:
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: { 200: { description: 'Student updated' } },
       },
+      patch: {
+        tags: ['Students'],
+        summary: 'Partially update student record (Admin or Super Admin)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { pan_number: { type: 'string', example: 'ABCDE1234F', description: 'Sensitive; returned only to Admin and Super Admin.' } } }, example: { pan_number: 'ABCDE1234F' } } } },
+        responses: { 200: { description: 'Student updated' } },
+      },
       delete: {
         tags: ['Students'],
         summary: 'Delete student record and parent links (Admin only)',
@@ -424,6 +433,14 @@ Complete multi-step admission flow:
         summary: 'Update teacher record',
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'Teacher updated' } },
+      },
+      patch: {
+        tags: ['Teachers'],
+        summary: 'Partially update teacher record (Admin or Super Admin)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { national_id: { type: 'string', example: '000123456789', description: 'Sensitive; returned only to Admin and Super Admin.' } } }, example: { national_id: '000123456789' } } } },
         responses: { 200: { description: 'Teacher updated' } },
       },
       delete: {
@@ -880,8 +897,8 @@ for (const resource of ['students', 'teachers', 'parents']) {
       operation.description = 'The URL selects the school. Existing member response formats and account flows are preserved. Membership and profile links cannot be changed. DELETE removes the member record, not the login account. See docs/organization-members.md for request fields and examples.';
       operation.parameters = [{ name: 'organizationId', in: 'path', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }, ...(operation.parameters || [])];
       operation.responses = { ...operation.responses, 400: { description: 'Invalid ID, field, or school relationship' }, 401: { description: 'Authentication required' }, 403: { description: 'Super Admin required' }, 404: { description: 'School or member not found in school' } };
-      if (method === 'post' || method === 'put') {
-        operation.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' }, example: method === 'put' ? { full_name: 'Updated Name' } : { full_name: 'New Member', email: 'member@example.com', ...(resource === 'students' ? { admission_no: 'ADM-001' } : resource === 'teachers' ? { employee_id: 'EMP-001' } : {}) } } } };
+      if (method === 'post' || method === 'put' || method === 'patch') {
+        operation.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' }, example: method !== 'post' ? (resource === 'students' ? { pan_number: 'ABCDE1234F' } : resource === 'teachers' ? { national_id: '000123456789' } : { full_name: 'Updated Name' }) : { full_name: 'New Member', email: 'member@example.com', ...(resource === 'students' ? { admission_no: 'ADM-001', pan_number: 'ABCDE1234F' } : resource === 'teachers' ? { employee_id: 'EMP-001', national_id: '000123456789' } : {}) } } } };
         operation.responses[409] = { description: 'Duplicate email or school identifier' };
       }
     }

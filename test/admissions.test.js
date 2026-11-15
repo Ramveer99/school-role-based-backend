@@ -39,6 +39,7 @@ describe('Student Admission Flow & Credential Tests', () => {
         dob: '2010-08-14',
         phone: '+91 91234 56789',
         address: '88 Cyber City, Alpha',
+        pan_number: 'ABCDE1234F',
       },
       parent: {
         full_name: 'Anirudh Roy',
@@ -60,6 +61,7 @@ describe('Student Admission Flow & Credential Tests', () => {
     assert.ok(res.body.student);
     assert.equal(res.body.student.full_name, 'Devansh Roy');
     assert.equal(res.body.student.admission_no, 'ADM-2026-901');
+    assert.equal(res.body.student.pan_number, 'ABCDE1234F');
 
     // Security check: passwords MUST NOT be returned in API response
     assert.equal(res.body.studentPassword, undefined);
@@ -67,9 +69,10 @@ describe('Student Admission Flow & Credential Tests', () => {
     assert.equal(res.body.password, undefined);
 
     // 1. Verify DB Student record
-    const studentDoc = await Student.findOne({ admission_no: 'ADM-2026-901' });
+    const studentDoc = await Student.findOne({ admission_no: 'ADM-2026-901' }).select('+pan_number');
     assert.ok(studentDoc, 'Student document should be created');
     assert.equal(studentDoc.organization_id.toString(), seedData.schoolA._id.toString());
+    assert.equal(studentDoc.pan_number, 'ABCDE1234F');
 
     // 2. Verify Student User account created with HASHED password
     const studentUser = await User.findOne({ email: 'devansh.r@schoolalpha.edu' }).select('+password');
