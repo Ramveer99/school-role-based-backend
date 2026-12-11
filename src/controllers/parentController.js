@@ -5,6 +5,7 @@ import { User, Profile, Parent, StudentParent, Student } from '../models/index.j
 import { createAuthUser, resolveOrgId } from '../utils/users.js';
 import { attachAvatarUrls } from '../utils/avatarMap.js';
 import { sendParentCredentials } from '../services/emailService.js';
+import { parsePagination } from '../utils/pagination.js';
 
 async function syncParentAuthAccount(parentDoc, updates = {}) {
   if (!parentDoc?.profile_id) return;
@@ -51,6 +52,14 @@ async function syncParentAuthAccount(parentDoc, updates = {}) {
 
 export async function getParents(req, res, next) {
   try {
+    const pagination = parsePagination(req.query);
+    if (!pagination) {
+      return res.status(400).json({
+        success: false,
+        error: 'page must be a positive integer and limit must be an integer between 1 and 100',
+      });
+    }
+
     const profile = req.profile;
     let filter = orgFilter(profile);
 
@@ -65,7 +74,13 @@ export async function getParents(req, res, next) {
       };
     }
 
-    const rows = await Parent.find(filter).sort({ created_at: -1 });
+    const [rows, total] = await Promise.all([
+      Parent.find(filter)
+        .sort({ created_at: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+      Parent.countDocuments(filter),
+    ]);
     const parentIds = rows.map((p) => p._id);
 
     let children = [];
@@ -98,7 +113,15 @@ export async function getParents(req, res, next) {
       };
     });
 
-    return res.json(await attachAvatarUrls(data));
+    return res.json({
+      data: await attachAvatarUrls(data),
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages: Math.ceil(total / pagination.limit),
+      },
+    });
   } catch (err) {
     return next(err);
   }

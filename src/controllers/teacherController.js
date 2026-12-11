@@ -4,6 +4,7 @@ import { orgFilter, profileHasRole } from '../middleware/auth.js';
 import { User, Profile, Teacher } from '../models/index.js';
 import { createAuthUser, resolveOrgId } from '../utils/users.js';
 import { attachAvatarUrls } from '../utils/avatarMap.js';
+import { parsePagination } from '../utils/pagination.js';
 
 async function syncTeacherAuthAccount(teacherDoc, updates = {}) {
   if (!teacherDoc?.profile_id) return;
@@ -50,9 +51,23 @@ async function syncTeacherAuthAccount(teacherDoc, updates = {}) {
 
 export async function getTeachers(req, res, next) {
   try {
-    const rows = await Teacher.find(orgFilter(req.profile))
-      .populate('organization_id', 'name')
-      .sort({ created_at: -1 });
+    const pagination = parsePagination(req.query);
+    if (!pagination) {
+      return res.status(400).json({
+        success: false,
+        error: 'page must be a positive integer and limit must be an integer between 1 and 100',
+      });
+    }
+
+    const filter = orgFilter(req.profile);
+    const [rows, total] = await Promise.all([
+      Teacher.find(filter)
+        .populate('organization_id', 'name')
+        .sort({ created_at: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+      Teacher.countDocuments(filter),
+    ]);
 
     const data = rows.map((t) => {
       const json = t.toJSON();
@@ -62,7 +77,15 @@ export async function getTeachers(req, res, next) {
         organization_id: t.organization_id?._id?.toString?.() || json.organization_id,
       };
     });
-    return res.json(await attachAvatarUrls(data));
+    return res.json({
+      data: await attachAvatarUrls(data),
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages: Math.ceil(total / pagination.limit),
+      },
+    });
   } catch (err) {
     return next(err);
   }

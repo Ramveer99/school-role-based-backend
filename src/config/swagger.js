@@ -333,9 +333,47 @@ Complete multi-step admission flow:
     '/students': {
       get: {
         tags: ['Students'],
-        summary: 'List students (strictly organization and role-scoped)',
+        summary: 'List students with pagination (strictly organization and role-scoped)',
         security: [{ bearerAuth: [] }],
-        responses: { 200: { description: 'Array of student records' } },
+        parameters: [
+          {
+            name: 'page',
+            in: 'query',
+            description: 'Page number (defaults to 1)',
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            description: 'Records per page (defaults to 10; maximum 100)',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+          },
+        ],
+        responses: {
+          200: {
+            description: 'Paginated student records',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    data: { type: 'array', items: { type: 'object' } },
+                    pagination: {
+                      type: 'object',
+                      properties: {
+                        page: { type: 'integer', example: 1 },
+                        limit: { type: 'integer', example: 10 },
+                        total: { type: 'integer', example: 42 },
+                        totalPages: { type: 'integer', example: 5 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          400: { description: 'Invalid page or limit value' },
+        },
       },
       post: {
         tags: ['Students'],
@@ -374,9 +412,26 @@ Complete multi-step admission flow:
     '/teachers': {
       get: {
         tags: ['Teachers'],
-        summary: 'List teachers in organization',
+        summary: 'List teachers in organization with pagination',
         security: [{ bearerAuth: [] }],
-        responses: { 200: { description: 'Array of teacher records' } },
+        parameters: [
+          {
+            name: 'page',
+            in: 'query',
+            description: 'Page number (defaults to 1)',
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            description: 'Records per page (defaults to 10; maximum 100)',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+          },
+        ],
+        responses: {
+          200: { description: 'Paginated teacher records: data and pagination metadata' },
+          400: { description: 'Invalid page or limit value' },
+        },
       },
       post: {
         tags: ['Teachers'],
@@ -411,9 +466,26 @@ Complete multi-step admission flow:
     '/parents': {
       get: {
         tags: ['Parents'],
-        summary: 'List parents (Parent role sees only own account)',
+        summary: 'List parents with pagination (Parent role sees only own account)',
         security: [{ bearerAuth: [] }],
-        responses: { 200: { description: 'Array of parents with linked children' } },
+        parameters: [
+          {
+            name: 'page',
+            in: 'query',
+            description: 'Page number (defaults to 1)',
+            schema: { type: 'integer', minimum: 1, default: 1 },
+          },
+          {
+            name: 'limit',
+            in: 'query',
+            description: 'Records per page (defaults to 10; maximum 100)',
+            schema: { type: 'integer', minimum: 1, maximum: 100, default: 10 },
+          },
+        ],
+        responses: {
+          200: { description: 'Paginated parents with linked children: data and pagination metadata' },
+          400: { description: 'Invalid page or limit value' },
+        },
       },
       post: {
         tags: ['Parents'],

@@ -4,6 +4,7 @@ import { orgFilter, profileHasRole } from '../middleware/auth.js';
 import { User, Profile, Student, Parent, StudentParent, Teacher, ClassModel, Organization } from '../models/index.js';
 import { attachAvatarUrls } from '../utils/avatarMap.js';
 import { sendStudentCredentials, sendParentCredentials } from '../services/emailService.js';
+import { parsePagination } from '../utils/pagination.js';
 
 async function syncStudentAuthAccount(studentDoc, updates = {}) {
   if (!studentDoc?.profile_id) return;
@@ -50,6 +51,14 @@ async function syncStudentAuthAccount(studentDoc, updates = {}) {
 
 export async function getStudents(req, res, next) {
   try {
+    const pagination = parsePagination(req.query);
+    if (!pagination) {
+      return res.status(400).json({
+        success: false,
+        error: 'page must be a positive integer and limit must be an integer between 1 and 100',
+      });
+    }
+
     const profile = req.profile;
     let filter = orgFilter(profile);
 
@@ -60,8 +69,7 @@ export async function getStudents(req, res, next) {
           { email: profile.email?.toLowerCase().trim() },
         ],
       });
-      if (!parent) return res.json([]);
-      const links = await StudentParent.find({ parent_id: parent._id }).select('student_id');
+      const links = parent ? await StudentParent.find({ parent_id: parent._id }).select('student_id') : [];
       const ids = links.map((l) => l.student_id);
       filter = { ...filter, _id: { $in: ids } };
     } else if (profile.role === 'student') {
@@ -80,9 +88,14 @@ export async function getStudents(req, res, next) {
       }
     }
 
-    const rows = await Student.find(filter)
-      .populate('teacher_id', 'full_name')
-      .sort({ created_at: -1 });
+    const [rows, total] = await Promise.all([
+      Student.find(filter)
+        .populate('teacher_id', 'full_name')
+        .sort({ created_at: -1, _id: -1 })
+        .skip(pagination.skip)
+        .limit(pagination.limit),
+      Student.countDocuments(filter),
+    ]);
 
     const ids = rows.map((s) => s._id);
     const parentMap = {};
@@ -106,7 +119,15 @@ export async function getStudents(req, res, next) {
       };
     });
 
-    return res.json(await attachAvatarUrls(data));
+    return res.json({
+      data: await attachAvatarUrls(data),
+      pagination: {
+        page: pagination.page,
+        limit: pagination.limit,
+        total,
+        totalPages: Math.ceil(total / pagination.limit),
+      },
+    });
   } catch (err) {
     return next(err);
   }
