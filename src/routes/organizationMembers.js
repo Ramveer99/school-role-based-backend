@@ -13,8 +13,8 @@ const resources = [
   ['parents', Parent, parents, 'Parent', 'Parents'],
 ];
 const writable = {
-  students: ['full_name', 'email', 'phone', 'password', 'admission_no', 'roll_no', 'class_grade', 'section', 'gender', 'dob', 'address', 'teacher_id', 'status'],
-  teachers: ['full_name', 'email', 'phone', 'password', 'employee_id', 'department', 'subjects', 'classes', 'status', 'joining_date'],
+  students: ['full_name', 'email', 'phone', 'password', 'admission_no', 'roll_no', 'class_grade', 'section', 'gender', 'dob', 'address', 'pan_number', 'teacher_id', 'status'],
+  teachers: ['full_name', 'email', 'phone', 'password', 'national_id', 'employee_id', 'department', 'subjects', 'classes', 'status', 'joining_date'],
   parents: ['full_name', 'email', 'phone', 'password', 'occupation', 'address'],
 };
 const validId = (id) => typeof id === 'string' && /^[a-f\d]{24}$/i.test(id);
@@ -100,6 +100,7 @@ for (const [resource, Model, handlers, singular, plural] of resources) {
   router.post(`/${resource}`, delegate('create'));
   router.get(`/${resource}/:id`, delegate('get'));
   router.put(`/${resource}/:id`, delegate('update'));
+  router.patch(`/${resource}/:id`, delegate('update'));
   router.delete(`/${resource}/:id`, delegate('delete'));
 }
 

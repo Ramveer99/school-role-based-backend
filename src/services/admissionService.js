@@ -188,6 +188,7 @@ export async function processStudentAdmission({
       dob: studentData.dob ? new Date(studentData.dob) : null,
       phone: studentData.phone?.trim() || null,
       address: studentData.address?.trim() || null,
+      pan_number: studentData.pan_number == null ? null : String(studentData.pan_number).trim() || null,
       teacher_id: studentData.teacher_id || null,
       status: studentData.status || 'Active',
     });
@@ -246,12 +247,14 @@ export async function processStudentAdmission({
 
     // Format student output
     const studentJson = student.toJSON();
+    const parent = parentId ? await Parent.findById(parentId) : null;
 
     return {
       success: true,
       ok: true,
       message: 'Student and parent accounts created successfully. Login credentials have been sent by email.',
       student: studentJson,
+      parent: parent?.toJSON() || null,
       parent_id: parentId ? parentId.toString() : null,
       // For test harness validation only (not exposed in production APIs)
       _meta: {

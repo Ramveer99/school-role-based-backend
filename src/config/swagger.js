@@ -1,3 +1,4 @@
+import { ledgerPaths, ledgerSchemas } from './organizationLedgerSwagger.js';
 import swaggerUi from 'swagger-ui-express';
 
 export const swaggerDocument = {
@@ -76,6 +77,7 @@ Every school is represented as an **Organization**. All user interactions are sc
       },
       AdmissionRequest: {
         type: 'object',
+        description: 'Provide either parent details or parent_id. When parent details are provided, an existing parent in the school is matched by email and reused; otherwise a new parent account is created.',
         required: ['student'],
         properties: {
           organization_id: {
@@ -96,12 +98,13 @@ Every school is represented as an **Organization**. All user interactions are sc
               dob: { type: 'string', format: 'date', example: '2010-06-15' },
               phone: { type: 'string', example: '+91 98765 43210' },
               address: { type: 'string', example: '12 Sector 4, New Delhi' },
+              pan_number: { type: 'string', example: 'ABCDE1234F', description: 'Sensitive; returned only to Admin and Super Admin.' },
               teacher_id: { type: 'string', example: '60d0fe4f5311236168a109ca' },
             },
           },
           parent: {
             type: 'object',
-            description: 'Used when creating a new parent account',
+            description: 'Parent details. An existing parent in this school with the same email is reused and linked to this student; otherwise a new parent account is created.',
             properties: {
               full_name: { type: 'string', example: 'Sunil Patel' },
               email: { type: 'string', format: 'email', example: 'sunil.p@example.com' },
@@ -112,9 +115,30 @@ Every school is represented as an **Organization**. All user interactions are sc
           },
           parent_id: {
             type: 'string',
-            description: 'Used when linking a sibling to an existing registered parent',
+            description: 'Use this instead of parent details to link the student to an existing parent in this school.',
             example: '60d0fe4f5311236168a109cb',
           },
+        },
+      },
+      AdmissionResponse: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean', example: true },
+          ok: { type: 'boolean', example: true },
+          message: { type: 'string', example: 'Student and parent accounts created successfully. Login credentials have been sent by email.' },
+          student: { type: 'object', description: 'Created student record.' },
+          parent: {
+            type: 'object',
+            nullable: true,
+            description: 'Reused or newly created parent record.',
+            properties: {
+              id: { type: 'string', example: '60d0fe4f5311236168a109cb' },
+              full_name: { type: 'string', example: 'Sunil Patel' },
+              email: { type: 'string', format: 'email', example: 'sunil.p@example.com' },
+              phone: { type: 'string', nullable: true, example: '+91 98765 00000' },
+            },
+          },
+          parent_id: { type: 'string', nullable: true, example: '60d0fe4f5311236168a109cb' },
         },
       },
       MarkAttendanceRequest: {
@@ -311,10 +335,10 @@ Complete multi-step admission flow:
 1. Validates student and parent data.
 2. Generates secure temporary credentials for student and parent.
 3. Provisions Student User + Profile + Student record.
-4. Provisions Parent User + Profile + Parent record (or links existing parent).
+      4. Matches parent details by email within the school and reuses the existing parent when found; otherwise creates a parent account. A parent_id can also be supplied directly.
 5. Links Student and Parent via StudentParent relationship.
 6. Links or provisions the Class record.
-7. Automatically dispatches welcome login emails with temporary credentials.
+      7. Sends student credentials by email and sends parent credentials only when a new parent account is created.
 8. Plaintext passwords are NEVER stored or returned in API responses.
         `,
         security: [{ bearerAuth: [] }],
@@ -323,7 +347,10 @@ Complete multi-step admission flow:
           content: { 'application/json': { schema: { $ref: '#/components/schemas/AdmissionRequest' } } },
         },
         responses: {
-          201: { description: 'Admission processed and credentials emailed successfully' },
+          201: {
+            description: 'Admission processed and credentials emailed successfully',
+            content: { 'application/json': { schema: { $ref: '#/components/schemas/AdmissionResponse' } } },
+          },
           400: { description: 'Validation error' },
           403: { description: 'Forbidden (Admin or Super Admin required)' },
           409: { description: 'Duplicate admission number or email conflict' },
@@ -401,6 +428,14 @@ Complete multi-step admission flow:
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: { 200: { description: 'Student updated' } },
       },
+      patch: {
+        tags: ['Students'],
+        summary: 'Partially update student record (Admin or Super Admin)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { pan_number: { type: 'string', example: 'ABCDE1234F', description: 'Sensitive; returned only to Admin and Super Admin.' } } }, example: { pan_number: 'ABCDE1234F' } } } },
+        responses: { 200: { description: 'Student updated' } },
+      },
       delete: {
         tags: ['Students'],
         summary: 'Delete student record and parent links (Admin only)',
@@ -453,6 +488,14 @@ Complete multi-step admission flow:
         summary: 'Update teacher record',
         security: [{ bearerAuth: [] }],
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { 200: { description: 'Teacher updated' } },
+      },
+      patch: {
+        tags: ['Teachers'],
+        summary: 'Partially update teacher record (Admin or Super Admin)',
+        security: [{ bearerAuth: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties: { national_id: { type: 'string', example: '000123456789', description: 'Sensitive; returned only to Admin and Super Admin.' } } }, example: { national_id: '000123456789' } } } },
         responses: { 200: { description: 'Teacher updated' } },
       },
       delete: {
@@ -873,6 +916,29 @@ Complete multi-step admission flow:
   },
 };
 
+swaggerDocument.components.schemas.OrganizationDetails = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' }, name: { type: 'string' }, code: { type: 'string' },
+    email: { type: 'string', description: 'School contact email' },
+    admin_email: {
+      type: 'string', format: 'email', nullable: true,
+      description: 'Login email of the earliest created school admin; null when no admin is linked.',
+      example: 'admin@school.example',
+    },
+    address: { type: 'string' }, phone: { type: 'string' }, active: { type: 'boolean' },
+    stats: { type: 'object', properties: { students: { type: 'integer' }, teachers: { type: 'integer' }, parents: { type: 'integer' } } },
+  },
+};
+swaggerDocument.paths['/organizations'].get.responses[200] = {
+  description: 'Schools with member counts and admin login email',
+  content: { 'application/json': { schema: { type: 'array', items: { $ref: '#/components/schemas/OrganizationDetails' } } } },
+};
+swaggerDocument.paths['/organizations/{id}'].get.responses[200] = {
+  description: 'School details with member counts and admin login email',
+  content: { 'application/json': { schema: { $ref: '#/components/schemas/OrganizationDetails' } } },
+};
+
 swaggerDocument.paths['/organizations/{id}/default-password'] = {
   get: {
     tags: ['Organizations'], summary: 'Get the school default password (Admin or Super Admin)',
@@ -903,14 +969,17 @@ for (const resource of ['students', 'teachers', 'parents']) {
       operation.description = 'The URL selects the school. Existing member response formats and account flows are preserved. Membership and profile links cannot be changed. DELETE removes the member record, not the login account. See docs/organization-members.md for request fields and examples.';
       operation.parameters = [{ name: 'organizationId', in: 'path', required: true, schema: { type: 'string', pattern: '^[a-fA-F0-9]{24}$' } }, ...(operation.parameters || [])];
       operation.responses = { ...operation.responses, 400: { description: 'Invalid ID, field, or school relationship' }, 401: { description: 'Authentication required' }, 403: { description: 'Super Admin required' }, 404: { description: 'School or member not found in school' } };
-      if (method === 'post' || method === 'put') {
-        operation.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' }, example: method === 'put' ? { full_name: 'Updated Name' } : { full_name: 'New Member', email: 'member@example.com', ...(resource === 'students' ? { admission_no: 'ADM-001' } : resource === 'teachers' ? { employee_id: 'EMP-001' } : {}) } } } };
+      if (method === 'post' || method === 'put' || method === 'patch') {
+        operation.requestBody = { required: true, content: { 'application/json': { schema: { type: 'object' }, example: method !== 'post' ? (resource === 'students' ? { pan_number: 'ABCDE1234F' } : resource === 'teachers' ? { national_id: '000123456789' } : { full_name: 'Updated Name' }) : { full_name: 'New Member', email: 'member@example.com', ...(resource === 'students' ? { admission_no: 'ADM-001', pan_number: 'ABCDE1234F' } : resource === 'teachers' ? { employee_id: 'EMP-001', national_id: '000123456789' } : {}) } } } };
         operation.responses[409] = { description: 'Duplicate email or school identifier' };
       }
     }
     swaggerDocument.paths[`/organizations/{organizationId}/${resource}${suffix}`] = operations;
   }
 }
+
+Object.assign(swaggerDocument.components.schemas, ledgerSchemas);
+Object.assign(swaggerDocument.paths, ledgerPaths);
 
 export function setupSwagger(app) {
   app.get('/api/docs.json', (_req, res) => {

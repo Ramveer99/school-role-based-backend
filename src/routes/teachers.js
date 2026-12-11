@@ -13,6 +13,7 @@ router.get('/', getTeachers);
 router.get('/:id', getTeacherById);
 router.post('/', createTeacher);
 router.put('/:id', updateTeacher);
+router.patch('/:id', updateTeacher);
 router.put('/', updateTeacher);
 router.delete('/:id', deleteTeacher);
 router.delete('/', deleteTeacher);

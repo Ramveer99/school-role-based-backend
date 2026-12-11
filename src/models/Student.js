@@ -15,6 +15,7 @@ const studentSchema = new mongoose.Schema(
     email: { type: String, lowercase: true, trim: true, default: null },
     phone: String,
     address: String,
+    pan_number: { type: String, trim: true, default: null, select: false },
     teacher_id: { type: mongoose.Schema.Types.ObjectId, ref: 'Teacher', default: null },
     status: { type: String, default: 'Active' },
     legacy_supabase_id: { type: String, unique: true, sparse: true },

@@ -28,8 +28,8 @@ describe('Super-admin organization member APIs', () => {
 
   test('only super-admin can access any member route', async () => {
     for (const resource of ['students', 'teachers', 'parents']) {
-      for (const method of ['GET', 'POST', 'PUT', 'DELETE']) {
-        const path = `${base()}/${resource}${['PUT', 'DELETE'].includes(method) ? `/${seed.studentA1Doc.id}` : ''}`;
+      for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
+        const path = `${base()}/${resource}${['PUT', 'PATCH', 'DELETE'].includes(method) ? `/${seed.studentA1Doc.id}` : ''}`;
         assert.equal((await request(path, { method, token: null })).status, 401);
         for (const role of ['adminA', 'teacherA', 'studentA1', 'parentA1']) {
           assert.equal((await request(path, { method, token: seed[role].token })).status, 403);
@@ -51,17 +51,26 @@ describe('Super-admin organization member APIs', () => {
   });
 
   test('create, edit login credentials, and delete each member type using the selected school', async () => {
-    for (const [resource, extra] of [['teachers', { employee_id: 'NEW-T' }], ['parents', {}], ['students', { admission_no: 'NEW-S', parent_id: seed.parentA1Doc.id }]]) {
+    for (const [resource, extra, identifierField, identifierValue, updatedIdentifier] of [
+      ['teachers', { employee_id: 'NEW-T', national_id: '000123456789' }, 'national_id', '000123456789', '000987654321'],
+      ['parents', {}, null, null, null],
+      ['students', { admission_no: 'NEW-S', parent_id: seed.parentA1Doc.id, pan_number: 'ABCDE1234F' }, 'pan_number', 'ABCDE1234F', 'PQRSX6789L'],
+    ]) {
       const email = `new-${resource}@example.com`;
       const created = await request(`${base()}/${resource}`, { method: 'POST', body: { full_name: 'New Member', email, ...extra } });
       assert.equal(created.status, 201, JSON.stringify(created.body));
       const member = created.body.student || created.body.parent || created.body;
       assert.equal(member.organization_id, seed.schoolA.id);
+      if (identifierField) assert.equal(member[identifierField], identifierValue);
       const profile = await Profile.findById(member.profile_id);
       assert.equal(profile.organization_id.toString(), seed.schoolA.id);
       const updatedEmail = `edited-${email}`;
-      const updated = await request(`${base()}/${resource}/${member.id}`, { method: 'PUT', body: { email: updatedEmail, full_name: 'Edited Member', password: 'UpdatedPass123!' } });
+      const updated = await request(`${base()}/${resource}/${member.id}`, { method: 'PATCH', body: { email: updatedEmail, full_name: 'Edited Member', password: 'UpdatedPass123!', ...(identifierField ? { [identifierField]: updatedIdentifier } : {}) } });
       assert.equal(updated.status, 200);
+      if (identifierField) {
+        const read = await request(`${base()}/${resource}/${member.id}`);
+        assert.equal(read.body[identifierField], updatedIdentifier);
+      }
       const login = await apiRequest('/auth/login', { method: 'POST', body: { email: updatedEmail, password: 'UpdatedPass123!' } });
       assert.equal(login.status, 200);
       assert.equal((await request(`${base()}/${resource}/${member.id}`, { method: 'DELETE' })).status, 200);

@@ -34,6 +34,7 @@ export async function createAdmission(req, res, next) {
       ok: true,
       message: result.message,
       student: result.student,
+      parent: result.parent,
       parent_id: result.parent_id,
     });
   } catch (err) {

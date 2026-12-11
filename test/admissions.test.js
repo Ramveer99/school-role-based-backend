@@ -6,7 +6,7 @@ import {
   seedTestSchoolData,
   apiRequest,
 } from './testHelper.js';
-import { User, Student, Parent, StudentParent, ClassModel } from '../src/models/index.js';
+import { User, Profile, Student, Parent, StudentParent, ClassModel } from '../src/models/index.js';
 import { getSentEmails } from '../src/services/emailService.js';
 
 describe('Student Admission Flow & Credential Tests', () => {
@@ -39,6 +39,7 @@ describe('Student Admission Flow & Credential Tests', () => {
         dob: '2010-08-14',
         phone: '+91 91234 56789',
         address: '88 Cyber City, Alpha',
+        pan_number: 'ABCDE1234F',
       },
       parent: {
         full_name: 'Anirudh Roy',
@@ -60,6 +61,7 @@ describe('Student Admission Flow & Credential Tests', () => {
     assert.ok(res.body.student);
     assert.equal(res.body.student.full_name, 'Devansh Roy');
     assert.equal(res.body.student.admission_no, 'ADM-2026-901');
+    assert.equal(res.body.student.pan_number, 'ABCDE1234F');
 
     // Security check: passwords MUST NOT be returned in API response
     assert.equal(res.body.studentPassword, undefined);
@@ -67,9 +69,10 @@ describe('Student Admission Flow & Credential Tests', () => {
     assert.equal(res.body.password, undefined);
 
     // 1. Verify DB Student record
-    const studentDoc = await Student.findOne({ admission_no: 'ADM-2026-901' });
+    const studentDoc = await Student.findOne({ admission_no: 'ADM-2026-901' }).select('+pan_number');
     assert.ok(studentDoc, 'Student document should be created');
     assert.equal(studentDoc.organization_id.toString(), seedData.schoolA._id.toString());
+    assert.equal(studentDoc.pan_number, 'ABCDE1234F');
 
     // 2. Verify Student User account created with HASHED password
     const studentUser = await User.findOne({ email: 'devansh.r@schoolalpha.edu' }).select('+password');
@@ -157,6 +160,41 @@ describe('Student Admission Flow & Credential Tests', () => {
       parent_id: existingParentId,
     });
     assert.ok(link, 'Link to existing parent must be created');
+  });
+
+  test('POST /admissions - Parent email reuses existing parent and portal shows all children', async () => {
+    const res = await apiRequest('/admissions', {
+      method: 'POST',
+      token: seedData.adminA.token,
+      body: {
+        student: {
+          full_name: 'Sibling by Parent Email',
+          admission_no: 'ADM-2026-903',
+          email: 'sibling.by.email@schoolalpha.edu',
+          class_grade: '10',
+          section: 'A',
+        },
+        parent: {
+          full_name: 'Parent One',
+          email: 'PARENT.A1@EXAMPLE.COM',
+        },
+      },
+    });
+
+    assert.equal(res.status, 201);
+    assert.equal(res.body.parent_id, seedData.parentA1Doc._id.toString());
+    assert.equal(res.body.parent?.id, seedData.parentA1Doc._id.toString());
+
+    const links = await StudentParent.find({ parent_id: seedData.parentA1Doc._id });
+    assert.equal(links.length, 2, 'Existing parent should be linked to both children');
+
+    const children = await apiRequest('/parents/my-children', { token: seedData.parentA1.token });
+    assert.equal(children.status, 200);
+    assert.equal(children.body.length, 2);
+    assert.deepEqual(
+      children.body.map((student) => student.full_name).sort(),
+      ['Sibling by Parent Email', 'Student One']
+    );
   });
 
   test('POST /admissions - Duplicate admission number is rejected with 409', async () => {
@@ -269,6 +307,40 @@ describe('Student Admission Flow & Credential Tests', () => {
 
     assert.equal(studentLogin.status, 200, 'Student should be able to log in with the admin-created default password');
     assert.equal(studentLogin.body.user.role, 'student');
+  });
+
+  test('POST /students - Existing parent login is reused when parent record is missing', async () => {
+    const email = 'existing.parent.login@example.com';
+    const parentUser = await User.create({ email, password: seedData.defaultPassword });
+    await Profile.create({
+      user_id: parentUser._id,
+      email,
+      full_name: 'Existing Parent Login',
+      role: 'parent',
+      organization_id: seedData.schoolA._id,
+    });
+
+    const res = await apiRequest('/students', {
+      method: 'POST',
+      token: seedData.adminA.token,
+      body: {
+        full_name: 'New Child',
+        admission_no: 'ADM-2026-911',
+        email: 'new.child@schoolalpha.edu',
+        parent: {
+          full_name: 'Existing Parent Login',
+          email,
+        },
+      },
+    });
+
+    assert.equal(res.status, 201);
+    const parent = await Parent.findOne({ organization_id: seedData.schoolA._id, email });
+    assert.ok(parent);
+    assert.equal(parent.profile_id.toString(), (await Profile.findOne({ user_id: parentUser._id }))._id.toString());
+
+    const child = await Student.findOne({ admission_no: 'ADM-2026-911' });
+    assert.ok(await StudentParent.exists({ student_id: child._id, parent_id: parent._id }));
   });
 
   test('POST /admissions - Non-admin cannot perform admission', async () => {

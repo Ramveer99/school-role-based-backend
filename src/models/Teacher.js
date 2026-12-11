@@ -8,6 +8,7 @@ const teacherSchema = new mongoose.Schema(
     full_name: { type: String, required: true },
     email: { type: String, required: true, lowercase: true, trim: true },
     phone: String,
+    national_id: { type: String, trim: true, default: null, select: false },
     employee_id: { type: String, required: true },
     department: String,
     subjects: String,

@@ -88,6 +88,7 @@ export async function getStudents(req, res, next) {
       }
     }
 
+<<<<<<< HEAD
     const [rows, total] = await Promise.all([
       Student.find(filter)
         .populate('teacher_id', 'full_name')
@@ -96,6 +97,13 @@ export async function getStudents(req, res, next) {
         .limit(pagination.limit),
       Student.countDocuments(filter),
     ]);
+=======
+    const query = Student.find(filter);
+    if (profileHasRole(profile, ['admin', 'super_admin'])) query.select('+pan_number');
+    const rows = await query
+      .populate('teacher_id', 'full_name')
+      .sort({ created_at: -1 });
+>>>>>>> 6bcd013c0504e511da7a777512ac85bebeb237ba
 
     const ids = rows.map((s) => s._id);
     const parentMap = {};
@@ -140,7 +148,9 @@ export async function getStudentById(req, res, next) {
       return res.status(400).json({ success: false, error: 'Invalid student ID' });
     }
 
-    const student = await Student.findById(id).populate('teacher_id', 'full_name');
+    const query = Student.findById(id).populate('teacher_id', 'full_name');
+    if (profileHasRole(req.profile, ['admin', 'super_admin'])) query.select('+pan_number');
+    const student = await query;
     if (!student) {
       return res.status(404).json({ success: false, error: 'Student not found' });
     }
@@ -255,20 +265,38 @@ export async function createStudent(req, res, next) {
       if (parentDoc) {
         parentId = parentDoc._id;
       } else {
-        parentTempPassword = await getDefaultPassword(orgId);
-        const parentUser = await User.create({
-          email: parentEmail,
-          password: parentTempPassword,
-        });
+        let parentUser = await User.findOne({ email: parentEmail });
+        let parentProfile = null;
 
-        const parentProfile = await Profile.create({
-          user_id: parentUser._id,
-          email: parentEmail,
-          full_name: parentFullName,
-          role: 'parent',
-          organization_id: orgId,
-          phone: parentPhone,
-        });
+        if (parentUser) {
+          parentProfile = await Profile.findOne({ user_id: parentUser._id });
+          if (
+            parentProfile &&
+            (parentProfile.role !== 'parent' || parentProfile.organization_id?.toString() !== orgId.toString())
+          ) {
+            return res.status(409).json({
+              success: false,
+              error: 'This email is already associated with an account outside this school.',
+            });
+          }
+        } else {
+          parentTempPassword = await getDefaultPassword(orgId);
+          parentUser = await User.create({
+            email: parentEmail,
+            password: parentTempPassword,
+          });
+        }
+
+        if (!parentProfile) {
+          parentProfile = await Profile.create({
+            user_id: parentUser._id,
+            email: parentEmail,
+            full_name: parentFullName,
+            role: 'parent',
+            organization_id: orgId,
+            phone: parentPhone,
+          });
+        }
 
         const newParent = await Parent.create({
           organization_id: orgId,
@@ -312,6 +340,7 @@ export async function createStudent(req, res, next) {
       dob: b.dob ? new Date(b.dob) : null,
       phone: b.phone || null,
       address: b.address || null,
+      pan_number: b.pan_number == null ? null : String(b.pan_number).trim() || null,
       teacher_id: b.teacher_id || null,
       status: b.status || 'Active',
     });
@@ -330,7 +359,7 @@ export async function createStudent(req, res, next) {
       schoolName,
     });
 
-    if (isParentCreated && parentEmail && parentFullName) {
+    if (isParentCreated && parentEmail && parentFullName && parentTempPassword) {
       await sendParentCredentials({
         email: parentEmail,
         fullName: parentFullName,
@@ -340,10 +369,13 @@ export async function createStudent(req, res, next) {
       });
     }
 
+    const parent = parentId ? await Parent.findById(parentId) : null;
+
     return res.status(201).json({
       success: true,
       ok: true,
       student: student.toJSON(),
+      parent: parent?.toJSON() || null,
       parent_id: parentId ? parentId.toString() : null,
       message: 'Student and parent accounts created. Login credentials have been sent to their emails.',
     });
@@ -373,6 +405,9 @@ export async function updateStudent(req, res, next) {
     }
     if (updateData.phone !== undefined) {
       updateData.phone = updateData.phone || null;
+    }
+    if (updateData.pan_number !== undefined) {
+      updateData.pan_number = updateData.pan_number == null ? null : String(updateData.pan_number).trim() || null;
     }
 
     const student = await Student.findOne(filter);

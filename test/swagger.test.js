@@ -17,6 +17,12 @@ describe('Swagger Documentation Endpoints', () => {
     assert.equal(res.body.openapi, '3.0.3');
     assert.ok(res.body.paths['/auth/login']);
     assert.ok(res.body.paths['/admissions']);
+    assert.match(res.body.paths['/admissions'].post.description, /reuses the existing parent/i);
+    assert.equal(
+      res.body.paths['/admissions'].post.responses['201'].content['application/json'].schema.$ref,
+      '#/components/schemas/AdmissionResponse'
+    );
+    assert.ok(res.body.components.schemas.AdmissionResponse.properties.parent);
     assert.ok(res.body.paths['/auth/change-password']);
     assert.ok(res.body.paths['/students']);
     assert.ok(res.body.paths['/teachers']);
@@ -26,6 +32,10 @@ describe('Swagger Documentation Endpoints', () => {
     assert.ok(res.body.paths['/organizations/{id}/default-password'].get);
     assert.ok(res.body.paths['/organizations/{id}/default-password'].put.requestBody);
     assert.ok(res.body.paths['/notices']);
+    const ledgerBase = '/organizations/{organizationId}/ledger';
+    for (const suffix of ['', '/charges', '/payments', '/entries']) assert.ok(res.body.paths[ledgerBase + suffix].get);
+    for (const suffix of ['/charges', '/payments', '/payments/{paymentId}/allocations', '/entries/{entryId}/reverse']) assert.ok(res.body.paths[ledgerBase + suffix].post.requestBody);
+    assert.ok(res.body.components.schemas.LedgerChargeRequest);
   });
 
   test('GET /api/docs - Serves Swagger UI HTML page', async () => {
