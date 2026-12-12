@@ -49,10 +49,11 @@ async function syncTeacherAuthAccount(teacherDoc, updates = {}) {
   await profile.save();
 }
 
+
 export async function getTeachers(req, res, next) {
   try {
-<<<<<<< HEAD
     const pagination = parsePagination(req.query);
+
     if (!pagination) {
       return res.status(400).json({
         success: false,
@@ -61,30 +62,40 @@ export async function getTeachers(req, res, next) {
     }
 
     const filter = orgFilter(req.profile);
+
+    // Build teacher query
+    const teacherQuery = Teacher.find(filter);
+
+    // Allow national_id access only to admin and super_admin
+    if (profileHasRole(req.profile, ['admin', 'super_admin'])) {
+      teacherQuery.select('+national_id');
+    }
+
+    // Fetch paginated teachers and total count
     const [rows, total] = await Promise.all([
-      Teacher.find(filter)
+      teacherQuery
         .populate('organization_id', 'name')
         .sort({ created_at: -1, _id: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit),
+
       Teacher.countDocuments(filter),
     ]);
-=======
-    const query = Teacher.find(orgFilter(req.profile));
-    if (profileHasRole(req.profile, ['admin', 'super_admin'])) query.select('+national_id');
-    const rows = await query
-      .populate('organization_id', 'name')
-      .sort({ created_at: -1 });
->>>>>>> 6bcd013c0504e511da7a777512ac85bebeb237ba
 
+    // Format teacher response
     const data = rows.map((t) => {
       const json = t.toJSON();
+
       return {
         ...json,
-        organization: t.organization_id ? { name: t.organization_id.name } : null,
-        organization_id: t.organization_id?._id?.toString?.() || json.organization_id,
+        organization: t.organization_id
+          ? { name: t.organization_id.name }
+          : null,
+        organization_id:
+          t.organization_id?._id?.toString?.() || json.organization_id,
       };
     });
+
     return res.json({
       data: await attachAvatarUrls(data),
       pagination: {
@@ -94,6 +105,7 @@ export async function getTeachers(req, res, next) {
         totalPages: Math.ceil(total / pagination.limit),
       },
     });
+
   } catch (err) {
     return next(err);
   }
