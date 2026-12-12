@@ -49,9 +49,11 @@ async function syncStudentAuthAccount(studentDoc, updates = {}) {
   await profile.save();
 }
 
+
 export async function getStudents(req, res, next) {
   try {
     const pagination = parsePagination(req.query);
+
     if (!pagination) {
       return res.status(400).json({
         success: false,
@@ -69,58 +71,94 @@ export async function getStudents(req, res, next) {
           { email: profile.email?.toLowerCase().trim() },
         ],
       });
-      const links = parent ? await StudentParent.find({ parent_id: parent._id }).select('student_id') : [];
+
+      const links = parent
+        ? await StudentParent.find({ parent_id: parent._id }).select('student_id')
+        : [];
+
       const ids = links.map((l) => l.student_id);
       filter = { ...filter, _id: { $in: ids } };
+
     } else if (profile.role === 'student') {
-      filter = { ...filter, profile_id: new mongoose.Types.ObjectId(profile.id) };
+      filter = {
+        ...filter,
+        profile_id: new mongoose.Types.ObjectId(profile.id),
+      };
+
     } else if (profile.role === 'teacher') {
-      const teacher = await Teacher.findOne({ profile_id: new mongoose.Types.ObjectId(profile.id) });
+      const teacher = await Teacher.findOne({
+        profile_id: new mongoose.Types.ObjectId(profile.id),
+      });
+
       if (teacher) {
-        // Teacher can see their assigned students or classes
         const classes = await ClassModel.find({
-          $or: [{ teacher_id: teacher._id }, { teachers: teacher._id }],
+          $or: [
+            { teacher_id: teacher._id },
+            { teachers: teacher._id },
+          ],
         }).select('grade section');
+
         if (classes.length) {
-          const classConditions = classes.map((c) => ({ class_grade: c.grade, section: c.section }));
-          filter = { ...filter, $or: [{ teacher_id: teacher._id }, ...classConditions] };
+          const classConditions = classes.map((c) => ({
+            class_grade: c.grade,
+            section: c.section,
+          }));
+
+          filter = {
+            ...filter,
+            $or: [
+              { teacher_id: teacher._id },
+              ...classConditions,
+            ],
+          };
         }
       }
     }
 
-<<<<<<< HEAD
+    // Student query with role-based PAN access
+    const studentQuery = Student.find(filter);
+
+    if (profileHasRole(profile, ['admin', 'super_admin'])) {
+      studentQuery.select('+pan_number');
+    }
+
+    // Pagination and total count
     const [rows, total] = await Promise.all([
-      Student.find(filter)
+      studentQuery
         .populate('teacher_id', 'full_name')
         .sort({ created_at: -1, _id: -1 })
         .skip(pagination.skip)
         .limit(pagination.limit),
+
       Student.countDocuments(filter),
     ]);
-=======
-    const query = Student.find(filter);
-    if (profileHasRole(profile, ['admin', 'super_admin'])) query.select('+pan_number');
-    const rows = await query
-      .populate('teacher_id', 'full_name')
-      .sort({ created_at: -1 });
->>>>>>> 6bcd013c0504e511da7a777512ac85bebeb237ba
 
+    // Parent mapping
     const ids = rows.map((s) => s._id);
     const parentMap = {};
 
     if (ids.length) {
-      const links = await StudentParent.find({ student_id: { $in: ids } }).populate('parent_id', 'full_name');
+      const links = await StudentParent.find({
+        student_id: { $in: ids },
+      }).populate('parent_id', 'full_name');
+
       links.forEach((l) => {
-        if (l.parent_id) parentMap[l.student_id.toString()] = l.parent_id.full_name;
+        if (l.parent_id) {
+          parentMap[l.student_id.toString()] = l.parent_id.full_name;
+        }
       });
     }
 
+    // Format response
     const data = rows.map((s) => {
       const json = s.toJSON();
+
       return {
         ...json,
         name: s.full_name,
-        class: s.class_grade ? (s.section ? `${s.class_grade}-${s.section}` : s.class_grade) : '',
+        class: s.class_grade
+          ? (s.section ? `${s.class_grade}-${s.section}` : s.class_grade)
+          : '',
         teacher_id: s.teacher_id?._id?.toString?.() || json.teacher_id,
         teacher_name: s.teacher_id?.full_name || null,
         parent_name: parentMap[s._id.toString()] || null,
@@ -136,10 +174,12 @@ export async function getStudents(req, res, next) {
         totalPages: Math.ceil(total / pagination.limit),
       },
     });
+
   } catch (err) {
     return next(err);
   }
 }
+
 
 export async function getStudentById(req, res, next) {
   try {
