@@ -41,6 +41,8 @@ export function createApp() {
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://eduzaap.in",
+        "http://3.105.71.231:8282",
+        "http://3.105.71.231:8080"
       ],
       credentials: true,
     })

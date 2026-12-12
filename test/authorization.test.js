@@ -82,9 +82,9 @@ describe('Role-Based Access & Multi-Tenant Isolation Tests', () => {
       token: parentToken,
     });
     assert.equal(listRes.status, 200);
-    assert.equal(Array.isArray(listRes.body), true);
-    assert.equal(listRes.body.length, 1);
-    assert.equal(listRes.body[0].id, childS1Id);
+    assert.equal(listRes.body.data.length, 1);
+    assert.equal(listRes.body.data[0].id, childS1Id);
+    assert.equal(listRes.body.pagination.total, 1);
   });
 
   test('Student-Self Isolation - Student S1 can access own profile, but receives 403 for S2', async () => {
@@ -111,19 +111,70 @@ describe('Role-Based Access & Multi-Tenant Isolation Tests', () => {
       token: student1Token,
     });
     assert.equal(listRes.status, 200);
-    assert.equal(listRes.body.length, 1);
-    assert.equal(listRes.body[0].id, s1Id);
+    assert.equal(listRes.body.data.length, 1);
+    assert.equal(listRes.body.data[0].id, s1Id);
+  });
+
+  test('Student listing supports pagination and rejects invalid parameters', async () => {
+    const firstPage = await apiRequest('/students?page=1&limit=1', {
+      token: seedData.adminA.token,
+    });
+    const secondPage = await apiRequest('/students?page=2&limit=1', {
+      token: seedData.adminA.token,
+    });
+
+    assert.equal(firstPage.status, 200);
+    assert.equal(firstPage.body.data.length, 1);
+    assert.deepEqual(firstPage.body.pagination, {
+      page: 1,
+      limit: 1,
+      total: 2,
+      totalPages: 2,
+    });
+    assert.equal(secondPage.status, 200);
+    assert.equal(secondPage.body.data.length, 1);
+    assert.equal(secondPage.body.pagination.page, 2);
+    assert.notEqual(firstPage.body.data[0].id, secondPage.body.data[0].id);
+
+    const invalidPage = await apiRequest('/students?page=0', {
+      token: seedData.adminA.token,
+    });
+    const excessiveLimit = await apiRequest('/students?limit=101', {
+      token: seedData.adminA.token,
+    });
+    assert.equal(invalidPage.status, 400);
+    assert.equal(excessiveLimit.status, 400);
   });
 
   test('Parent Isolation - Parent cannot browse other parents in the school', async () => {
     const parentToken = seedData.parentA1.token;
     const myParentId = seedData.parentA1Doc._id.toString();
 
-    const listRes = await apiRequest('/parents', {
+    const listRes = await apiRequest('/parents?page=1&limit=1', {
       token: parentToken,
     });
     assert.equal(listRes.status, 200);
-    assert.equal(listRes.body.length, 1);
-    assert.equal(listRes.body[0].id, myParentId);
+    assert.equal(listRes.body.data.length, 1);
+    assert.equal(listRes.body.data[0].id, myParentId);
+    assert.deepEqual(listRes.body.pagination, {
+      page: 1,
+      limit: 1,
+      total: 1,
+      totalPages: 1,
+    });
+  });
+
+  test('Teacher listing supports page and limit parameters', async () => {
+    const listRes = await apiRequest('/teachers?page=1&limit=1', {
+      token: seedData.adminA.token,
+    });
+    assert.equal(listRes.status, 200);
+    assert.equal(listRes.body.data.length, 1);
+    assert.deepEqual(listRes.body.pagination, {
+      page: 1,
+      limit: 1,
+      total: 1,
+      totalPages: 1,
+    });
   });
 });
